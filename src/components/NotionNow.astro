@@ -1,0 +1,6 @@
+---
+import {notionNow} from '../config/notion';
+const {lang}=Astro.props;
+---
+<section class="notion-now">{notionNow.embedUrl&&<iframe src={notionNow.embedUrl} title={lang==='zh'?'近期动态 Notion 看板':'Now — Notion board'} width="100%" height="600" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>}<a class="button" href={notionNow.url} target="_blank" rel="noopener noreferrer">{lang==='zh'?'在 Notion 打开 ↗':'Open in Notion ↗'}</a></section>
+<style>.notion-now iframe{width:100%;height:75vh;min-height:500px;border:1px solid var(--gold)}.notion-now{padding-bottom:24px}</style>

@@ -1,0 +1,16 @@
+---
+import '../styles/global.css';
+import '../styles/compact.css';
+import {profile,navigation,labels,text} from '../config/site';
+import {route,path} from '../utils/content';
+const {lang='en',title,description=text[lang].intro,alternate,canonical}=Astro.props;
+const other=lang==='en'?'zh':'en';
+const current=new URL(canonical||Astro.url.pathname,Astro.site);
+---
+<!doctype html><html lang={lang}><head><meta charset="UTF-8"/><link rel="icon" type="image/jpeg" href={path('images/avatar.jpg')}/><meta name="viewport" content="width=device-width"/><title>{title} · {profile.name}</title><meta name="description" content={description}/><link rel="canonical" href={current}/><link rel="alternate" hreflang={lang} href={current}/>{alternate&&<link rel="alternate" hreflang={other} href={new URL(alternate,Astro.site)}/>}<meta property="og:title" content={title}/><meta property="og:description" content={description}/><meta property="og:url" content={current}/><meta property="og:type" content="website"/><meta property="og:image" content={new URL(path('images/avatar.jpg'),Astro.site)}/></head><body><a class="skip" href="#main">{lang==='zh'?'跳转正文':'Skip to content'}</a><header><a class="brand" href={route(lang)}><img class="brand-avatar" src={path('images/avatar.jpg')} width="44" height="44" alt=""/><span>{profile.name}<small>PERSONAL UNIVERSE</small></span></a><details class="navigation" open><summary>{lang==='zh'?'导航':'Menu'}</summary><nav aria-label={lang==='zh'?'主导航':'Main navigation'}>{navigation.map((page,index)=><a href={route(lang,page==='home'?'':page)}>{labels[lang][index]}</a>)}</nav></details><a class="language" href={alternate||Astro.url.pathname} lang={other}>{other==='zh'?'中文':'EN'}</a></header><main id="main"><slot/></main><footer><nav aria-label={lang==='zh'?'页脚导航':'Footer navigation'}>{navigation.map((page,index)=><a href={route(lang,page==='home'?'':page)}>{labels[lang][index]}</a>)}</nav><small>© {new Date().getFullYear()} {profile.name}</small></footer></body></html>
+<script>
+const menu=document.querySelector<HTMLDetailsElement>('details.navigation');
+const compact=window.matchMedia('(max-width:850px)');
+function updateNavigation(){if(menu)menu.open=!compact.matches;}
+updateNavigation();compact.addEventListener('change',updateNavigation);
+</script>

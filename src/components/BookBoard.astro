@@ -1,0 +1,8 @@
+---
+import Card from './Card.astro';
+const {items,lang}=Astro.props;
+const columns=[{key:'in-progress',zh:'正在做的',en:'In Progress'},{key:'complete',zh:'已完成的',en:'Complete'},{key:'to-do',zh:'将要做的',en:'To Do'}];
+const status=item=>({'reading':'in-progress','finished':'complete','to-read':'to-do','completed':'complete'}[item.data.status]||item.data.status||'to-do');
+---
+<div class="board">{columns.map(column=><section><h2>{lang==='zh'?column.zh:column.en}</h2>{items.filter(item=>status(item)===column.key).map(item=><Card entry={item} lang={lang}/>)}{!items.some(item=>status(item)===column.key)&&<p>{lang==='zh'?'暂无内容':'No items yet'}</p>}</section>)}</div>
+<style>.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}.board section{border-top:2px solid var(--gold);min-width:0}.board h2{font-size:25px}@media(max-width:700px){.board{grid-template-columns:1fr}}</style>

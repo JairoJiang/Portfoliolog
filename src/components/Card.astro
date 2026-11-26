@@ -1,0 +1,6 @@
+---
+import {href,path,minutes} from '../utils/content';
+import {text} from '../config/site';
+const {entry,lang}=Astro.props;
+---
+<article class="card" data-date={entry.data.date.toISOString().slice(0,10)} data-category={entry.data.category} data-tags={JSON.stringify(entry.data.tags)}><a href={href(entry,lang)}>{entry.data.cover?<img src={path(entry.data.cover)} alt={entry.data.title} loading="lazy" width="640" height="400"/>:<div class="cover" aria-hidden="true">{entry.collection==='books'?'LIBER':'✳'}</div>}<small>{entry.data.date.toISOString().slice(0,10)}</small><h3>{entry.data.title}</h3></a><p>{entry.data.description}</p><small>{entry.data.author} {entry.data.status} {entry.collection==='essays'&&`${minutes(entry.body)} ${text[lang].minute}`}</small><p class="tags">{entry.data.tags.join(' · ')}</p></article>

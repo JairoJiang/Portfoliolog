@@ -1,0 +1,73 @@
+---
+import {render} from 'astro:content';
+import Layout from '../layouts/Layout.astro';
+import Card from '../components/Card.astro';
+import NotionNow from '../components/NotionNow.astro';
+import Bookshelf from '../components/Bookshelf.astro';
+import Engagement from '../components/Engagement.astro';
+
+import SkillVine from '../components/SkillVine.astro';
+import LocalComments from '../components/LocalComments.astro';
+import {profile,navigation,labels,text} from '../config/site';
+import {groups,entries,localized,route,href,path,minutes} from '../utils/content';
+export async function getStaticPaths(){
+ const paths=[];
+ for(const lang of ['en','zh']){
+  for(const page of navigation)paths.push({params:{path:`${lang==='zh'?'zh/':''}${page==='home'?'':page}`.replace(/\/$/,'')||undefined},props:{lang,page}});
+  for(const group of groups.filter(group=>!['about','now'].includes(group))){
+   for(const entry of localized(await entries(group),lang))paths.push({params:{path:`${lang==='zh'?'zh/':''}${group}/${entry.data.slug}`},props:{lang,page:group,entry}});
+  }
+ }
+ return paths;
+}
+const {lang,page,entry}=Astro.props;
+const words=text[lang], other=lang==='en'?'zh':'en';
+const all=Object.fromEntries(await Promise.all(groups.map(async group=>[group,await entries(group)])));
+const list=(group)=>localized(all[group],lang);
+const translated=entry&&all[page].find(item=>item.data.translationKey===entry.data.translationKey&&item.data.lang===other);
+const alternate=entry?href(translated||entry,other):route(other,page==='home'?'':page);
+const title=entry?.data.title||labels[lang][navigation.indexOf(page)];
+const document=entry||(page==='home'?list('about')[0]:['about','now'].includes(page)?list(page)[0]:undefined);
+const rendered=document?await render(document):null;
+const Content=rendered?.Content;
+const collection=['essays','projects'].includes(page)?list(page):[];
+const categories=[...new Set(collection.map(item=>item.data.category))];
+const tags=[...new Set(collection.flatMap(item=>item.data.tags))];
+const related=entry?list(page).filter(item=>item.id!==entry.id&&(item.data.category===entry.data.category||item.data.tags.some(tag=>entry.data.tags.includes(tag)))).slice(0,3):[];
+---
+<Layout lang={lang} title={title} description={entry?.data.description||words.intro} alternate={alternate}>
+{entry?<>
+ <div class="page-head"><p class="eyebrow">{page.toUpperCase()} / {entry.data.category}</p><h1>{title}</h1>{page!=='essays'&&<p class="lead">{entry.data.description}</p>}<small>{entry.data.date.toISOString().slice(0,10)} · {minutes(entry.body)} {words.minute} {entry.data.updated&&` · ${words.updated} ${entry.data.updated.toISOString().slice(0,10)}`}</small><p>{entry.data.tags.map(tag=><a style="margin-right:12px" href={`${route(lang,'essays')}?tag=${encodeURIComponent(tag)}`}>#{tag}</a>)} {entry.data.status}</p></div>
+ {entry.data.lang!==lang&&<p class="notice">{words.missing} ({entry.data.lang})</p>}
+ {entry.data.cover&&!entry.data.hideDetailCover&&<img style="width:100%;max-height:440px;object-fit:cover" src={path(entry.data.cover)} alt={title}/>}
+ <div class="prose" lang={entry.data.lang}>{rendered.headings.length>0&&<aside class="toc"><strong>{words.contents}</strong><ul>{rendered.headings.map(heading=><li><a href={`#${heading.slug}`}>{heading.text}</a></li>)}</ul></aside>}{entry.data.author&&<p>{entry.data.author}</p>}{entry.data.rating!=null&&<p>★ {entry.data.rating}/5</p>}{entry.data.started&&<p>{entry.data.started.toISOString().slice(0,10)} — {entry.data.finished?.toISOString().slice(0,10)||'…'}</p>}<div class="markdown-content"><Content/></div><Engagement contentKey={`${entry.collection}:${entry.data.translationKey}`} lang={lang}/>{entry.data.techStack.length>0&&<p>{entry.data.techStack.join(' · ')}</p>}{entry.data.demoUrl&&<p><a href={entry.data.demoUrl} rel="noopener noreferrer">Live Demo ↗</a></p>}{entry.data.sourceUrl&&<p><a href={entry.data.sourceUrl} rel="noopener noreferrer">Source Code ↗</a></p>}{entry.data.book&&list('books').filter(book=>book.data.translationKey===entry.data.book).map(book=><p><a href={href(book,lang)}>{book.data.title}</a></p>)}{page==='books'&&list('notes').filter(note=>note.data.book===entry.data.translationKey).map(note=><p><a href={href(note,lang)}>{note.data.title}</a></p>)}<a class="button" href={route(lang,['books','notes','knowledge'].includes(page)?'library':page)}>← {words.back}</a></div>
+ {related.length>0&&<section class="section"><h2>{words.related}</h2><div class="grid">{related.map(item=><Card entry={item} lang={lang}/>)}</div></section>}
+ </>:page==='home'?<>
+ <section class="home-intro"><h1 class="sr-only">{profile.name}</h1><div class="prose home-biography">{Content?<><div class="markdown-content"><Content/></div>{document&&<Engagement contentKey={`about:${document.data.translationKey}`} lang={lang}/>}</>:<p>{words.empty}</p>}</div><SkillVine skills={document?.data.skills||[]} lang={lang}/></section>
+ <section><h2>{lang==='zh'?'留言墙':'Messages'}</h2><LocalComments contentKey="home-praise" lang={lang}/></section>
+ </>:<>
+ <div class="page-head"><h1>{title}</h1></div>
+ {page==='now'&&<NotionNow lang={lang}/>}
+ {page==='about'&&<div class="prose">{document&&<small>{words.updated} {(document.data.updated||document.data.date).toISOString().slice(0,10)}</small>}{Content?<><div class="markdown-content"><Content/></div>{document&&page==='about'&&<Engagement contentKey={`about:${document.data.translationKey}`} lang={lang}/>}</>:<p>{words.empty}</p>}</div>}
+ {['essays','projects'].includes(page)&&<><div class="filters"><label>{lang==='zh'?'开始日期':'From'} <input id="date-from" type="date"/></label><label>{lang==='zh'?'结束日期':'To'} <input id="date-to" type="date"/></label><label>{words.category} <select id="category"><option value="">{words.any}</option>{categories.map(category=><option>{category}</option>)}</select></label><label>{words.tag} <select id="tag"><option value="">{words.any}</option>{tags.map(tag=><option>{tag}</option>)}</select></label></div><div class="grid" id="collection">{collection.map(item=><Card entry={item} lang={lang}/>)}</div><p id="empty" hidden={collection.length>0} role="status">{words.empty}</p></>}
+ {page==='library'&&<Bookshelf items={list('books')} notes={list('notes')} lang={lang}/> }
+ {page==='contact'&&<section class="section">{profile.email&&<a class="button" href={`mailto:${profile.email}`}>{profile.email}</a>}{profile.wechat&&<p>{lang==='zh'?'微信号':'WeChat ID'}：<strong>{profile.wechat}</strong></p>}{profile.socials.map(social=><p><a href={social.url} rel="noopener noreferrer">{social.label} ↗</a></p>)}{!profile.email&&!profile.wechat&&!profile.socials.length&&<p>{words.contact}</p>}</section>}
+ </>}
+</Layout>
+<style is:global>
+#collection.tag-list{display:block}
+#collection.tag-list .card{border:0;border-bottom:1px solid var(--gold);padding:12px 0}
+#collection.tag-list .card>a{display:flex;gap:20px;align-items:baseline}
+#collection.tag-list .card img,#collection.tag-list .card .cover,#collection.tag-list .card>p,#collection.tag-list .card>small{display:none}
+#collection.tag-list .card h3{margin:0}
+</style>
+<script>
+const category=document.querySelector<HTMLSelectElement>('#category');
+const tag=document.querySelector<HTMLSelectElement>('#tag');
+const dateFrom=document.querySelector<HTMLInputElement>('#date-from');
+const dateTo=document.querySelector<HTMLInputElement>('#date-to');
+dateFrom?.addEventListener('change',filter);dateTo?.addEventListener('change',filter);
+function filter(){document.querySelector('#collection')?.classList.toggle('tag-list',!!tag?.value);let visible=0;document.querySelectorAll<HTMLElement>('#collection .card').forEach(card=>{card.hidden=!!((dateFrom?.value&&(card.dataset.date||'')<dateFrom.value)||(dateTo?.value&&(card.dataset.date||'')>dateTo.value)||(category?.value&&category.value!==card.dataset.category)||(tag?.value&&!JSON.parse(card.dataset.tags||'[]').includes(tag.value)));if(!card.hidden)visible++;});const empty=document.querySelector<HTMLElement>('#empty');if(empty)empty.hidden=visible>0;}
+const requestedTag=new URLSearchParams(location.search).get('tag');if(tag&&requestedTag){tag.value=requestedTag;document.querySelector('#collection')?.classList.add('tag-list');filter();}
+category?.addEventListener('change',filter);tag?.addEventListener('change',filter);
+</script>
