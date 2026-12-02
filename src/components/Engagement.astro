@@ -4,7 +4,7 @@ const {contentKey,lang}=Astro.props;
 const endpoint=import.meta.env.PUBLIC_ENGAGEMENT_URL||'';
 ---
 <section class="engagement" data-endpoint={endpoint} data-key={contentKey} data-lang={lang}><p data-count aria-live="polite">{lang==='zh'?'正在加载阅读与点赞统计……':'Loading stats…'}</p><button type="button" disabled>{lang==='zh'?'♡ 点赞':'♡ Like'}</button><small>{lang==='zh'?'阅读按浏览器去重，并不代表读完全文。':'Views are deduplicated by browser, not completed reads.'}</small></section>
-<LocalComments contentKey={contentKey} lang={lang}/>
+{!contentKey.startsWith("about:")&&<LocalComments contentKey={contentKey} lang={lang}/>}
 <script>
 for(const panel of document.querySelectorAll<HTMLElement>('.engagement')){
  const button=panel.querySelector('button')!;const counter=panel.querySelector('[data-count]')!;const zh=panel.dataset.lang==='zh';

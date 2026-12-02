@@ -3,16 +3,64 @@ const {skills=[],lang='zh'}=Astro.props;
 ---
 <aside class="skill-vine" data-skills={JSON.stringify(skills)}><h2>{lang==='zh'?'技能藤蔓':'Skill vine'}</h2><canvas tabindex="0" aria-label={lang==='zh'?'技能藤蔓，拖拽或用方向键旋转':'Skill vine. Drag or use arrow keys to rotate.'}></canvas><p>{lang==='zh'?'拖拽旋转 · 方向键调整视角':'Drag to rotate · Arrow keys to change view'}</p><button type="button">{lang==='zh'?'重置视角':'Reset view'}</button><ul>{skills.map(skill=><li>{skill.lit?'✦':'☆'} {skill.name} · {lang==='zh'?(skill.lit?'已点亮':'待点亮'):(skill.lit?'Lit':'Not yet lit')}</li>)}</ul>{!skills.length&&<p>{lang==='zh'?'等待你点亮第一个技能。':'Waiting for your first skill.'}</p>}</aside>
 <script>
+
+import * as THREE from 'three';
 for(const panel of document.querySelectorAll<HTMLElement>('.skill-vine')){
- const canvas=panel.querySelector('canvas')!,context=canvas.getContext('2d');if(!context)continue;
- const skills=JSON.parse(panel.dataset.skills||'[]') as {name:string,lit:boolean}[];const reduced=matchMedia('(prefers-reduced-motion: reduce)');let yaw=0,pitch=0,drag=false,lastX=0,lastY=0,width=360,height=480,frame=0,visible=true;
- function project(point:number[]){const [horizontal,vertical,depth]=point;const side=horizontal*Math.cos(yaw)+depth*Math.sin(yaw);const back=-horizontal*Math.sin(yaw)+depth*Math.cos(yaw);const up=vertical*Math.cos(pitch)-back*Math.sin(pitch);const forward=vertical*Math.sin(pitch)+back*Math.cos(pitch);const scale=650/(650+forward);return [width/2+side*scale, height/2+up*scale,scale];}
- function trunk(position:number){return [Math.sin(position*9)*25,(.5-position)*340,Math.cos(position*9)*25];}
- function line(first:number[],second:number[],color:string,thickness:number){const start=project(first),end=project(second);context!.strokeStyle=color;context!.lineWidth=thickness;context!.beginPath();context!.moveTo(start[0],start[1]);context!.lineTo(end[0],end[1]);context!.stroke();}
- function draw(time=0){context!.clearRect(0,0,width,height);for(let step=0;step<90;step++){line(trunk(step/90),trunk((step+1)/90),'#59664a',4);}const nodes=skills.map((skill,index)=>{const position=(index+1)/(skills.length+1);const origin=trunk(position);const angle=index*2.4;const point=[origin[0]+Math.cos(angle)*100,origin[1]-20,origin[2]+Math.sin(angle)*85];line(origin,point,'#879070',2);return {skill,projected:project(point)};}).sort((first,second)=>first.projected[2]-second.projected[2]);for(const {skill,projected} of nodes){const [horizontal,vertical,scale]=projected;const radius=(skill.lit?9:5)*scale;context!.save();context!.translate(horizontal,vertical);context!.fillStyle=skill.lit?'#bb8b2f':'#888b88';if(skill.lit){context!.shadowColor='#ffd779';context!.shadowBlur=reduced.matches?12:16+8*Math.sin(time/650);context!.beginPath();for(let point=0;point<10;point++){const angle=-Math.PI/2+point*Math.PI/5;const size=point%2?radius*.42:radius;const x=Math.cos(angle)*size,y=Math.sin(angle)*size;point?context!.lineTo(x,y):context!.moveTo(x,y);}context!.closePath();context!.fill();}else{context!.beginPath();context!.arc(0,0,radius,0,Math.PI*2);context!.fill();}context!.shadowBlur=0;context!.font='13px system-ui';context!.textAlign='center';context!.fillStyle='#44483b';context!.fillText(skill.name,0,24);context!.restore();}if(visible&&!reduced.matches&&skills.some(skill=>skill.lit))frame=requestAnimationFrame(draw);}
- function render(){cancelAnimationFrame(frame);draw(performance.now());}
- const resize=new ResizeObserver(()=>{width=canvas.clientWidth;height=canvas.clientHeight;const ratio=Math.min(devicePixelRatio||1,2);canvas.width=width*ratio;canvas.height=height*ratio;context!.setTransform(ratio,0,0,ratio,0,0);render();});resize.observe(canvas);
- canvas.onpointerdown=event=>{drag=true;lastX=event.clientX;lastY=event.clientY;canvas.setPointerCapture(event.pointerId);};canvas.onpointermove=event=>{if(!drag)return;yaw+=(event.clientX-lastX)*.012;pitch=Math.max(-1.2,Math.min(1.2,pitch+(event.clientY-lastY)*.01));lastX=event.clientX;lastY=event.clientY;render();};canvas.onpointerup=canvas.onpointercancel=()=>{drag=false;};canvas.onkeydown=event=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;event.preventDefault();yaw+=event.key==='ArrowLeft'?-.15:event.key==='ArrowRight'?.15:0;pitch=Math.max(-1.2,Math.min(1.2,pitch+(event.key==='ArrowUp'?-.15:event.key==='ArrowDown'?.15:0)));render();};panel.querySelector('button')!.onclick=()=>{yaw=0;pitch=0;render();};new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;render();}).observe(canvas);reduced.addEventListener('change',render);
+ const canvas=panel.querySelector('canvas')!;
+ let renderer:THREE.WebGLRenderer;
+ try{renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});}catch{panel.querySelector('p')!.textContent='当前浏览器不支持三维显示，技能列表仍可查看。';continue;}
+ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+ const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(32,1,.1,100);
+ camera.position.set(0,0,12);
+ scene.add(new THREE.HemisphereLight(0xffffff,0x87905d,2.6));
+ const light=new THREE.DirectionalLight(0xfff6da,2);light.position.set(-3,5,6);scene.add(light);
+ const model=new THREE.Group();scene.add(model);
+ const leafTexture=new THREE.TextureLoader().load(import.meta.env.BASE_URL+'images/vine-watercolor-leaf.png');
+ leafTexture.colorSpace=THREE.SRGBColorSpace;
+ const leafMat=new THREE.MeshStandardMaterial({map:leafTexture,transparent:true,alphaTest:.12,side:THREE.DoubleSide,roughness:1,metalness:0});
+ const pigment=document.createElement('canvas');pigment.width=128;pigment.height=256;const ctx=pigment.getContext('2d')!;
+ ctx.fillStyle='#9aad50';ctx.fillRect(0,0,128,256);
+ let seed=19;const random=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
+ for(let i=0;i<4000;i++){ctx.fillStyle=random()>.5?'rgba(55,77,22,.07)':'rgba(235,239,161,.12)';ctx.beginPath();ctx.ellipse(random()*128,random()*256,random()*9+1,random()*20+1,0,0,Math.PI*2);ctx.fill();}
+ const texture=new THREE.CanvasTexture(pigment);texture.colorSpace=THREE.SRGBColorSpace;
+ const stemMat=new THREE.MeshStandardMaterial({map:texture,roughness:1});
+ function tube(points:THREE.Vector3[],radius:number){const curve=new THREE.CatmullRomCurve3(points);const geometry=new THREE.TubeGeometry(curve,100,radius,10,false);const pos=geometry.attributes.position;for(let i=0;i<=100;i++){const center=curve.getPointAt(i/100),factor=1-.65*i/100;for(let j=0;j<=10;j++){const k=i*11+j;pos.setXYZ(k,center.x+(pos.getX(k)-center.x)*factor,center.y+(pos.getY(k)-center.y)*factor,center.z+(pos.getZ(k)-center.z)*factor);}}geometry.computeVertexNormals();model.add(new THREE.Mesh(geometry,stemMat));}
+ const trunk=(t:number)=>new THREE.Vector3(.48*Math.sin(t*9),-2.8+t*5.4,.22*Math.sin(t*7));
+ tube(Array.from({length:65},(_,i)=>trunk(i/64)),.105);
+ // Spiral phyllotaxis: branches occupy every side of the trunk.
+ for(let i=0;i<8;i++){const o=trunk(.18+i*.1),azimuth=i*2.399963;
+ const outward=new THREE.Vector3(Math.cos(azimuth),0,Math.sin(azimuth));
+ const points=Array.from({length:70},(_,j)=>{const u=j/69,a=u*Math.PI*2.15,r=.55*(1-u*.83);return o.clone().addScaledVector(outward,.55-r*Math.cos(a)).add(new THREE.Vector3(0,r*Math.sin(a)+u*.22,0));});tube(points,.048);
+ const attach=points[25].clone(),size=[.45,.55,.4,.5,.58,.43,.52,.46][i];
+ const anchor=attach.clone().addScaledVector(outward,.24).add(new THREE.Vector3(0,.06,0));
+ tube([attach,attach.clone().lerp(anchor,.5).add(new THREE.Vector3(0,.055,0)),anchor],.018);
+ const geometry=new THREE.PlaneGeometry(1.1*size,1.2*size,18,18),p=geometry.attributes.position;
+ // The top-centre of the texture is the petiole. Pivot there exactly.
+ for(let j=0;j<p.count;j++){const x=p.getX(j),y=p.getY(j)-.6*size;const progress=-y/(1.2*size);p.setXYZ(j,x,y,.12*size*Math.sin(progress*Math.PI)*(1-Math.abs(x)/(.55*size)));}geometry.computeVertexNormals();
+ const leaf=new THREE.Mesh(geometry,leafMat);leaf.position.copy(anchor);leaf.rotation.set(.1,Math.PI/2-azimuth,(i%2?1:-1)*.2);model.add(leaf);}
+ const skills=JSON.parse(panel.dataset.skills||'[]');
+ const stars:THREE.Mesh[]=[];
+ const tip=document.createElement('div');tip.className='skill-tooltip';tip.setAttribute('role','tooltip');tip.hidden=true;panel.append(tip);
+ const ray=new THREE.Raycaster(),pointer=new THREE.Vector2();
+ function hover(e:PointerEvent){const rect=canvas.getBoundingClientRect();pointer.set((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1);model.updateMatrixWorld(true);ray.setFromCamera(pointer,camera);const hit=ray.intersectObjects(stars,false)[0];tip.hidden=!hit;if(hit){tip.textContent=hit.object.userData.name;const box=panel.getBoundingClientRect();tip.style.left=Math.max(60,Math.min(box.width-60,e.clientX-box.left))+'px';tip.style.top=(e.clientY-box.top-36)+'px';}canvas.style.cursor=hit?'pointer':'grab';}
+ const glowCanvas=document.createElement('canvas');glowCanvas.width=128;glowCanvas.height=128;const g=glowCanvas.getContext('2d')!;const glow=g.createRadialGradient(64,64,0,64,64,64);glow.addColorStop(0,'rgba(255,255,245,1)');glow.addColorStop(.15,'rgba(255,247,170,.95)');glow.addColorStop(.4,'rgba(255,220,60,.3)');glow.addColorStop(1,'rgba(255,220,60,0)');g.fillStyle=glow;g.fillRect(0,0,128,128);g.fillStyle='#fffde4';g.beginPath();g.moveTo(64,12);g.lineTo(69,59);g.lineTo(116,64);g.lineTo(69,69);g.lineTo(64,116);g.lineTo(59,69);g.lineTo(12,64);g.lineTo(59,59);g.closePath();g.fill();const glowTexture=new THREE.CanvasTexture(glowCanvas);
+ const sparks:THREE.Sprite[]=[];
+ skills.forEach((skill:{name:string,lit:boolean},i:number)=>{const t=(i+1)/(skills.length+1),o=trunk(t),side=i%2?1:-1;const angle=i*2.399963+.3;const end=o.clone().add(new THREE.Vector3(Math.cos(angle)*.95,.12,Math.sin(angle)*.95));tube([o,o.clone().lerp(end,.5).add(new THREE.Vector3(0,.2,0)),end],.025);
+ const edge=Array.from({length:10},(_,j)=>{const a=Math.PI/2+j*Math.PI/5,r=j%2?.18:.4;return new THREE.Vector3(Math.cos(a)*r,Math.sin(a)*r,0);});
+ const vertices:number[]=[],colors:number[]=[];for(const side of [1,-1])for(let j=0;j<10;j++){const p=edge[j],q=edge[(j+1)%10];const points=side===1?[[0,0,.17],p.toArray(),q.toArray()]:[[0,0,-.17],q.toArray(),p.toArray()];vertices.push(...points.flat());const color=new THREE.Color(skill.lit?(j%2?0xffdc37:0xfff29a):(j%2?0x777b75:0xa4a69d));for(let k=0;k<3;k++)colors.push(color.r,color.g,color.b);}
+ const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geometry.computeVertexNormals();
+ const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.32,metalness:.25,flatShading:true,emissive:skill.lit?0xffc32c:0,emissiveIntensity:0});
+ const star=new THREE.Mesh(geometry,material);star.position.copy(end);star.userData.lit=skill.lit;star.userData.name=skill.name;star.rotation.set(0,-angle+.6,side*.15);model.add(star);stars.push(star);
+ if(skill.lit)for(let k=0;k<4;k++){const sparkle=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTexture,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0}));const angle=k*1.7;sparkle.position.set(Math.cos(angle)*.23,Math.sin(angle)*.23,k%2?.19:-.19);sparkle.scale.setScalar(.22);sparkle.userData.phase=i*1.7+k*1.3;star.add(sparkle);sparks.push(sparkle);}
+ });
+ let drag=false,x=0,y=0,visible=true;let paused=false;const pause=document.createElement('button');pause.type='button';pause.textContent='暂停闪光';panel.querySelector('button')!.after(pause);pause.onclick=()=>{paused=!paused;pause.textContent=paused?'开启闪光':'暂停闪光';};
+ canvas.onpointerdown=e=>{hover(e);drag=true;x=e.clientX;y=e.clientY;canvas.setPointerCapture(e.pointerId);};
+ canvas.onpointermove=e=>{if(!drag){hover(e);return;}tip.hidden=true;model.rotation.y+=(e.clientX-x)*.01;model.rotation.x=THREE.MathUtils.clamp(model.rotation.x+(e.clientY-y)*.008,-1,1);x=e.clientX;y=e.clientY;};
+ canvas.onpointerup=e=>{drag=false;hover(e);};canvas.onpointercancel=()=>{drag=false;tip.hidden=true;};canvas.onlostpointercapture=()=>{drag=false;};canvas.onpointerleave=()=>{tip.hidden=true;};
+ canvas.onkeydown=e=>{if(!e.key.startsWith('Arrow'))return;e.preventDefault();model.rotation.y+=e.key==='ArrowLeft'?-.15:e.key==='ArrowRight'?.15:0;model.rotation.x=THREE.MathUtils.clamp(model.rotation.x+(e.key==='ArrowUp'?-.15:e.key==='ArrowDown'?.15:0),-1,1);};
+ panel.querySelector('button')!.onclick=()=>model.rotation.set(0,0,0);
+ new ResizeObserver(()=>{const w=canvas.clientWidth,h=canvas.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.position.z=Math.max(12,7/camera.aspect);camera.updateProjectionMatrix();}).observe(canvas);
+ new IntersectionObserver(items=>visible=items[0].isIntersecting).observe(canvas);
+ renderer.setAnimationLoop(time=>{if(!visible)return;stars.forEach((star,i)=>{(star.material as THREE.MeshStandardMaterial).emissiveIntensity=star.userData.lit&&!drag?(paused?.15:.35+.35*Math.sin(time*.003+i*1.7)):0;});sparks.forEach(s=>{const pulse=Math.pow(.5+.5*Math.sin(time*.004+s.userData.phase),3);(s.material as THREE.SpriteMaterial).opacity=drag?0:paused?.2:.1+.9*pulse;s.scale.setScalar(.2+.26*pulse);});renderer.render(scene,camera);});
 }
-</script>
-<style>.skill-vine{align-self:start;position:sticky;top:20px;text-align:center;background:transparent;border:0;padding:16px;min-width:0}.skill-vine h2{font-size:24px;margin:0}.skill-vine canvas{display:block;width:100%;height:480px;touch-action:none;cursor:grab}.skill-vine canvas:active{cursor:grabbing}.skill-vine p,.skill-vine li{font-size:13px}.skill-vine ul{text-align:left;padding-left:22px}.skill-vine button{background:transparent;border:1px solid var(--gold);padding:8px 16px;cursor:pointer}@media(max-width:800px){.skill-vine{position:static}.skill-vine canvas{height:420px}}</style>
+</script><style is:global>.skill-tooltip{position:absolute;z-index:2;transform:translateX(-50%);padding:6px 12px;border-radius:6px;background:#fff9df;color:#514022;box-shadow:0 3px 15px #0002;pointer-events:none;white-space:nowrap;font-size:14px}.skill-tooltip[hidden]{display:none}.skill-vine{align-self:start;position:sticky;top:20px;text-align:center;background:transparent;border:0;padding:16px;min-width:0}.skill-vine h2{font-size:24px;margin:0}.skill-vine canvas{display:block;width:100%;height:480px;touch-action:none;cursor:grab}.skill-vine canvas:active{cursor:grabbing}.skill-vine p,.skill-vine li{font-size:13px}.skill-vine ul{text-align:left;padding-left:22px}.skill-vine button{background:transparent;border:1px solid var(--gold);padding:8px 16px;cursor:pointer}@media(max-width:800px){.skill-vine{position:relative}.skill-vine canvas{height:420px}}</style>
